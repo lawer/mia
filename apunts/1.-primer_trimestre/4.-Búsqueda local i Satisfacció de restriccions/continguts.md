@@ -100,6 +100,10 @@ ciutats = [(rng.randrange(100), rng.randrange(100)) for _ in range(8)]
 inicial = tuple(range(len(ciutats)))
 ```
 
+Cost de la ruta: **508,51**
+
+![](tsp-ruta-inicial.svg)
+
 ### Viatjant · Cost i successors
 
 ```python
@@ -125,6 +129,10 @@ print(inicial, round(cost(inicial), 2))
 print(millor_vei, round(cost(millor_vei), 2))
 ```
 
+Cost de la ruta: **381,27**
+
+![](tsp-ruta-millor_vei.svg)
+
 ### Hill climbing
 
 ```python
@@ -143,6 +151,10 @@ local = hill_climbing(inicial)
 print(local, round(cost(local), 2))
 ```
 
+Cost de la ruta: **369,38**
+
+![](tsp-ruta-local.svg)
+
 ### És la millor ruta possible?
 
 Quan l’escalada s’atura, cap intercanvi millora la ruta. Per saber si hi ha un circuit més curt, comparem totes les 7! rutes que comencen en 0. Amb huit ciutats és viable. El nombre de rutes creix ràpidament quan afegim ciutats.
@@ -150,10 +162,15 @@ Quan l’escalada s’atura, cap intercanvi millora la ruta. Per saber si hi ha 
 ### Ruta òptima per enumeració
 
 ```python
-optima = min(((0,) + resta for resta in permutations(inicial[1:])), key=cost)
+rutes = ((0,) + r for r in permutations(inicial[1:]))
+optima = min(rutes, key=cost)
 print(optima, round(cost(optima), 2))
 print(round(cost(local) - cost(optima), 2))  # Diferència de cost
 ```
+
+Cost de la ruta: **295,90**
+
+![](tsp-ruta-optima.svg)
 
 ### Memòria i veïns
 
@@ -519,25 +536,17 @@ print(f"{pes(resultat)} kg · {valor(resultat):.2f} €")
   - Si la viola, **desfà l'assignació** i **cambia el valor** de la **variable anterior**.
   - L'algorisme **s'atura** quan ha **assignat un valor a totes les variables**.
 
-### Implementació
+### N reines · Representació
 
 ```python
-def backtrack():
-  return _backtrack([], 0)
+from random import Random
 
-def _backtrack(estat, posicio):
-  if posicio==len_solucio and es_solucio(estat):
-    return estat
+def xoquen(a, fila_a, b, fila_b):
+    return fila_a == fila_b or abs(a - b) == abs(fila_a - fila_b)
 
-  for i in range(len_solucio):
-    estat.append(i)
-    if es_valid(estat) == 0:
-      solu = _backtrack(estat, posicio + 1)
-      if solu is not None:
-        return solu
-    estat.pop()
-
-  return None
+def mostra_tauler(estat):
+    for fila in range(len(estat)):
+        print(" ".join("♛" if f == fila else "·" for f in estat))
 ```
 
 ### Problemes
@@ -570,32 +579,29 @@ def _backtrack(estat, posicio):
   - **Aleatori**: El valor es tria aleatòriament.
     - Pot **donar més flexibilitat** al principi.
 
-### Implementació de les optimitzacions (I)
+### N reines · Backtracking
 
 ```python
-def backtrack():
-  estat = [-1]*len_solucio
-  variables = list(range(len_solucio))
+def backtracking(n, estat=()):
+    columna = len(estat)
+    if columna == n:
+        return estat
 
-  return _backtrack(estat, variables)
+    for fila in range(n):
+        if any(xoquen(i, f, columna, fila) for i, f in enumerate(estat)):
+            continue
+        solucio = backtracking(n, estat + (fila,))
+        if solucio is not None:
+            return solucio
+    return None
+
+mostra_tauler(backtracking(8))
 ```
 
-### Implementació de les optimitzacions (II)
+### Prova el backtracking
 
 ```python
-def _backtrack(estat, variables):
-  if es_solucio(estat):
-    return estat
-  var = selecciona_variable(variables)
-  for i in ordena_valors(var):
-      estat[var] = i
-      if es_valid(estat) == 0:
-        variables.remove(var)
-      solu = _backtrack(estat, variables)
-      if solu is not None:
-          return solu
-      variables.append(var)
-      estat[var] = -1
+mostra_tauler(backtracking(8))
 ```
 
 ## Algorisme de mínims conflictes
@@ -630,27 +636,39 @@ def _backtrack(estat, variables):
   - Aixó fa qué l'algorisme de mínims conflictes siga **més eficient que la búsqueda en tornada**.
 - L'algorisme de mínims conflictes **no** garanteix trobar la **solució** però **en la gran majoria dels casos** la troba.
 
-### Exemple: N Reines (III) - Implementació
+### N reines · Comptar conflictes
 
 ```python
-def minims_conflictes(espai_estats, funcio, max_iteracions):
-    inicial = espai_estats.estat_inicial()
+def conflictes(estat, columna, fila):
+    return sum(xoquen(i, f, columna, fila)
+               for i, f in enumerate(estat) if i != columna)
 
-    actual = inicial
-    for _ in range(max_iteracions):
-        if espai_estats.es_solucio(actual):
-            return actual
+```
 
-        i = random.randint(0, len(actual.tauler) - 1)
-        act_conflicts = funcio(actual)
+### N reines · Mínims conflictes
 
-        for j in range(len(actual.tauler)):
-            if j != i:
-                actual[i], actual[j] = actual[j], actual[i]
-                new_conflicts = funcio(actual)
-                if new_conflicts <= act_conflicts:
-                    act_conflicts = new_conflicts
-                else:
-                    actual[i], actual[j] = actual[j], actual[i]
-    return actual
+```python
+def min_conflicts(n, rng, passos=1000):
+    estat = [rng.randrange(n) for _ in range(n)]
+    for pas in range(passos + 1):
+        problematiques = [c for c, f in enumerate(estat) if conflictes(estat, c, f)]
+        if not problematiques:
+            return tuple(estat)
+        if pas == passos:
+            return None
+        columna = rng.choice(problematiques)
+        costos = [conflictes(estat, columna, fila) for fila in range(n)]
+        millors_files = [fila for fila, cost in enumerate(costos) if cost == min(costos)]
+        estat[columna] = rng.choice(millors_files)
+
+```
+
+### Prova mínims conflictes
+
+```python
+solucio = min_conflicts(8, Random(42))
+if solucio is not None:
+    mostra_tauler(solucio)
+else:
+    print("Sense solució / Sin solución")
 ```
